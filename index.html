@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Dror · Or: Sync</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1d2433;--mute:#6b7385;--line:#e4e7ef;--acc:#3b5bdb;--accs:#edf2ff;--ok:#2b8a3e;--oks:#ebfbee;--warn:#e67700;--warns:#fff4e6;--bad:#c92a2a;--bads:#fff5f5}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;text-align:left}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:12px;padding:10px 16px;max-width:1100px;margin:0 auto}
+.top h1{font-size:18px;margin:0;flex:1}
+.top .meta{color:var(--mute);font-size:12px}
+nav{display:flex;gap:4px;max-width:1100px;margin:0 auto;padding:0 12px;overflow-x:auto}
+nav button{border:0;background:none;padding:10px 14px;font:inherit;color:var(--mute);border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav button.on{color:var(--acc);border-bottom-color:var(--acc);font-weight:600}
+nav .n{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--accs);color:var(--acc);font-size:12px;margin-inline-start:4px}
+main{max-width:1100px;margin:0 auto;padding:14px 12px 60px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:16px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer}
+.chip.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+input[type=search],input[type=text],input[type=date],select,textarea{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:#fff}
+input[type=search]{min-width:200px;flex:1;max-width:320px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.card h3{margin:0 0 4px;font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mute{color:var(--mute);font-size:13px}
+.pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;background:#f1f3f5;color:#495057;white-space:nowrap}
+.p-open{background:var(--warns);color:var(--warn)}.p-waiting{background:var(--accs);color:var(--acc)}.p-done{background:var(--oks);color:var(--ok)}
+.p-high{background:var(--bads);color:var(--bad)}.p-medium{background:var(--warns);color:var(--warn)}.p-low{background:#f1f3f5;color:#495057}
+.p-flag{background:var(--bad);color:#fff}.p-inf{background:#f3f0ff;color:#6741d9}.p-exp{background:var(--oks);color:var(--ok)}
+.snip{margin:6px 0;color:#343a40;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:3px 10px;font:inherit;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--acc)}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+ul.b{margin:6px 0;padding-inline-start:20px}ul.b li{margin:2px 0}
+.task{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed var(--line)}
+.task:first-of-type{border-top:0}
+.task .t{flex:1;overflow-wrap:anywhere}.task.done .t{text-decoration:line-through;color:var(--mute)}
+.task input[type=checkbox]{margin-top:4px;width:17px;height:17px}
+.task select,.task input[type=date]{font-size:12px;padding:2px 4px}
+.rank{font-size:20px;font-weight:700;color:var(--acc);min-width:34px;text-align:center}
+.lbl{font-weight:600;font-size:13px;color:#495057}
+.empty{padding:40px;text-align:center;color:var(--mute)}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#212529;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;display:none;z-index:9}
+#gate{max-width:420px;margin:80px auto;text-align:center}
+#updBar{background:var(--warns);color:var(--warn);text-align:center;padding:6px;font-size:13px}
+details summary{cursor:pointer;color:var(--mute);font-size:13px}
+.notes{width:100%;min-height:52px;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="updBar" hidden>A new version of this page is available. <a href="#" onclick="location.reload();return false">Reload</a></div>
+<header>
+  <div class="top"><h1>Dror · Or: Sync</h1><span class="meta" id="meta"></span><button class="btn" id="reload">Refresh</button></div>
+  <nav id="tabs"></nav>
+</header>
+<main id="main"><div class="empty">Loading...</div></main>
+<div id="toast"></div>
+<script>
+(function () {
+'use strict';
+var KEY = (function () {
+  var LS = 'do_sync_key', h = (location.hash || '').replace(/^#(k=)?/, '').trim();
+  try {
+    if (h) { localStorage.setItem(LS, h); if (history.replaceState) history.replaceState(null, '', location.pathname + location.search); return h; }
+    return localStorage.getItem(LS) || '';
+  } catch (e) { return h; }
+})();
+var API_URL = "https://script.google.com/macros/s/AKfycbzTMDyIHaBhpmqYecz8mGZ4Tw4VwnBooe7bmA9Qyyz52tCJV5-RlGwsWLaQ-fwwrPK1TQ/exec";
+var BUILD = '2026-12-02.3';
+var RECENT_DAYS = 45;
+var PEOPLE = { Dror: 'Dror', Or: 'Or', Both: 'Both of us', them: 'Them', ext: 'External' };
+var TH_STATUS = { open: 'Open', waiting: 'Waiting on them', done: 'Closed', calendar: 'Invite', fyi: 'FYI', internal: 'Internal' };
+var T_STATUS = { open: 'Open', 'in progress': 'In progress', done: 'Done' };
+var O_STATUS = { todo: 'To contact', contacted: 'Contacted', 'in talks': 'In talks', done: 'Done', skip: 'Not relevant' };
+var PRIO = { high: 'High', medium: 'Medium', low: 'Low' };
+var QUAL = { ok: '', garbled: 'Transcript unreadable', empty: 'No summary' };
+var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+var S = { data: null, tab: localStorage.getItem('do.tab') || 'mail',
+  f: JSON.parse(localStorage.getItem('do.f') || '{}') };
+var F = Object.assign({ mail: 'follow', mailWho: 'all', q: '', tOwner: 'all', tStatus: 'open', tRecent: true, mQual: 'all', oShow: 'active' }, S.f);
+function saveF() { try { localStorage.setItem('do.f', JSON.stringify(F)); localStorage.setItem('do.tab', S.tab); } catch (e) {} }
+
+function $(s) { return document.querySelector(s); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function safeUrl(u) { u = String(u || ''); return /^https:\/\//.test(u) ? u : ''; }
+function link(u, t) { u = safeUrl(u); return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(t) + '</a>' : ''; }
+function toast(t) { var el = $('#toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(function () { el.style.display = 'none'; }, 2500); }
+function fmtDate(d) { if (!d) return ''; var m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/); return m ? MONTHS[+m[2] - 1] + ' ' + (+m[3]) + (m[4] ? ', ' + m[4] : '') : d; }
+function todayStr() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()); }
+function daysAgo(d) { if (!d) return 9999; return Math.round((new Date(todayStr()) - new Date(String(d).slice(0, 10))) / 864e5); }
+function ageLabel(n) { return n === 0 ? 'today' : n === 1 ? '1 day ago' : n + ' days ago'; }
+
+function call(action, payload) {
+  if (window.google && google.script && google.script.run) {
+    return new Promise(function (res, rej) { google.script.run.withSuccessHandler(res).withFailureHandler(rej).api(KEY, action, payload || {}); });
+  }
+  var body = JSON.stringify({ key: KEY, action: action, data: payload || {} });
+  function once() {
+    return fetch(API_URL, { method: 'POST', body: body, credentials: 'omit', redirect: 'follow', cache: 'no-store', headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
+      .then(function (r) { if (!r.ok) throw new Error('Server error ' + r.status); return r.text(); })
+      .then(function (t) { var j; try { j = JSON.parse(t); } catch (e) { throw new Error('Invalid response from the server'); } if (!j.ok) throw new Error(j.error || 'Error'); return j.result; });
+  }
+  return once().catch(function (e) { if (action !== 'getAll' && action !== 'ping') throw e; return new Promise(function (r) { setTimeout(r, 800); }).then(once); });
+}
+
+function load() {
+  if (!KEY) { gate(); return; }
+  call('getAll').then(function (d) { S.data = d; $('#meta').textContent = 'Updated ' + fmtDate(d.now.slice(0, 16)) + ' (New York)'; render(); })
+    .catch(function (e) { if (/UNAUTHORIZED/.test(e.message)) { try { localStorage.removeItem('do_sync_key'); } catch (x) {} KEY = ''; gate(); } else $('#main').innerHTML = '<div class="empty">Could not load: ' + esc(e.message) + '</div>'; });
+}
+function gate() {
+  $('#tabs').innerHTML = '';
+  $('#main').innerHTML = '<div id="gate" class="card"><h3>Access key required</h3><p class="mute">Open the full link Dror sent you, or paste the access key here.</p><div class="row" style="justify-content:center"><input type="text" id="k" placeholder="Access key"><button class="btn pri" id="kgo">Sign in</button></div></div>';
+  $('#kgo').onclick = function () { var k = $('#k').value.trim(); if (k) { try { localStorage.setItem('do_sync_key', k); } catch (e) {} KEY = k; load(); } };
+}
+
+/* ---------- derived ---------- */
+function thStatus(t) { return t.statusOverride || t.status; }
+function thFollow(t) { var s = thStatus(t); if (s === 'done') return false; return (t.followUpOverride || t.followUp) === 'yes'; }
+function thOwes(t) { return t.owesOverride || t.owes; }
+function taskRecent(t) { return t.dueDate || daysAgo(t.sourceMeetingDate) <= RECENT_DAYS || t.createdBy === 'manual'; }
+
+function counts() {
+  var d = S.data;
+  return { mail: d.threads.filter(thFollow).length, meet: d.meetings.length,
+    tasks: d.tasks.filter(function (t) { return t.status !== 'done' && taskRecent(t); }).length,
+    out: d.outreach.filter(function (o) { return o.status !== 'done' && o.status !== 'skip'; }).length };
+}
+function render() {
+  var c = counts();
+  var tabs = [['mail', 'Emails', c.mail], ['meet', 'Meetings', c.meet], ['tasks', 'Tasks', c.tasks], ['out', 'Outreach', c.out]];
+  $('#tabs').innerHTML = tabs.map(function (t) { return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '<span class="n">' + t[2] + '</span></button>'; }).join('');
+  ({ mail: rMail, meet: rMeet, tasks: rTasks, out: rOut }[S.tab] || rMail)();
+  saveF();
+}
+function chips(name, opts) { return opts.map(function (o) { return '<button class="chip' + (F[name] === o[0] ? ' on' : '') + '" data-f="' + name + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join(''); }
+function search() { return '<input type="search" id="q" placeholder="Search" value="' + esc(F.q) + '">'; }
+function match(obj, fields) { if (!F.q) return true; var q = F.q.toLowerCase(); return fields.some(function (f) { return String(obj[f] || '').toLowerCase().indexOf(q) !== -1; }); }
+
+/* ---------- mail ---------- */
+function rMail() {
+  var list = S.data.threads.filter(function (t) {
+    var s = thStatus(t);
+    if (F.mail === 'follow' && !thFollow(t)) return false;
+    if (F.mail === 'open' && s !== 'open') return false;
+    if (F.mail === 'waiting' && s !== 'waiting') return false;
+    if (F.mail === 'all' && (s === 'calendar' || s === 'fyi')) return false;
+    if (F.mail === 'cal' && s !== 'calendar' && s !== 'fyi') return false;
+    if (F.mailWho !== 'all' && thOwes(t) !== F.mailWho && thOwes(t) !== 'Both') return false;
+    return match(t, ['subject', 'participants', 'lastSnippet', 'lastFromName', 'notes', 'externalDomains']);
+  }).sort(function (a, b) { return a.lastDate < b.lastDate ? 1 : -1; });
+  var h = '<div class="bar">' + chips('mail', [['follow', 'Follow up'], ['open', 'We need to reply'], ['waiting', 'Waiting on them'], ['all', 'All threads'], ['cal', 'Invites and FYI']]) +
+    '</div><div class="bar">' + chips('mailWho', [['all', 'Anyone'], ['Dror', "Dror's turn"], ['Or', "Or's turn"]]) + search() + '<span class="mute">' + list.length + ' threads</span></div>';
+  h += list.length ? list.map(thCard).join('') : '<div class="empty">No threads match this filter</div>';
+  $('#main').innerHTML = h;
+}
+function thCard(t) {
+  var s = thStatus(t), o = thOwes(t), age = daysAgo(t.lastDate);
+  return '<div class="card" data-id="' + esc(t.id) + '"><div class="row"><h3 dir="auto" style="flex:1">' + esc(t.subject) + '</h3>' +
+    (thFollow(t) ? '<span class="pill p-flag">Follow up</span>' : '') + '<span class="pill p-' + esc(s) + '">' + esc(TH_STATUS[s] || s) + '</span>' +
+    (o && o !== 'them' && s !== 'done' && s !== 'calendar' ? '<span class="pill">Up next: ' + esc(PEOPLE[o] || o) + '</span>' : '') + '</div>' +
+    '<div class="mute">Last message ' + esc(fmtDate(t.lastDate)) + ' (' + ageLabel(age) + ') from <span dir="auto">' + esc(t.lastFromName) + '</span> · ' + esc(t.messageCount) + ' messages' + (t.hasDraft === 'yes' ? ' · draft in progress' : '') + '</div>' +
+    '<div class="snip" dir="auto">' + esc(t.lastSnippet) + '</div>' +
+    (t.participants ? '<div class="mute" dir="auto">Participants: ' + esc(t.participants) + '</div>' : '') +
+    '<div class="row" style="margin-top:6px">' + link(t.outlookLink, 'Open in Outlook') + ' ' + link(t.searchLink, 'Search this thread') + '<span style="flex:1"></span>' +
+    (s !== 'done' ? '<button class="btn" data-act="thDone">Mark closed</button>' : '<button class="btn" data-act="thOpen">Reopen</button>') +
+    '<button class="btn" data-act="thFlag">' + (thFollow(t) ? 'Clear follow-up' : 'Flag for follow-up') + '</button>' +
+    '<select data-act="thOwes"><option value="">Up next...</option>' + ['Dror', 'Or', 'Both', 'them'].map(function (k) { return '<option value="' + k + '"' + (o === k ? ' selected' : '') + '>' + PEOPLE[k] + '</option>'; }).join('') + '</select></div>' +
+    notesBox(t, 'updateThread') + '</div>';
+}
+function notesBox(r, action) {
+  return '<details' + (r.notes ? ' open' : '') + '><summary>Notes</summary><textarea class="notes" dir="auto" data-notes="' + action + '">' + esc(r.notes) + '</textarea></details>';
+}
+
+/* ---------- meetings ---------- */
+function rMeet() {
+  var byMeet = {};
+  S.data.tasks.forEach(function (t) { (byMeet[t.meetingKey] = byMeet[t.meetingKey] || []).push(t); });
+  var list = S.data.meetings.filter(function (m) {
+    if (F.mQual === 'ok' && m.quality !== 'ok') return false;
+    if (F.mQual === 'bad' && m.quality === 'ok') return false;
+    return match(m, ['title', 'summaryBullets', 'participants', 'notes']);
+  }).sort(function (a, b) { return (a.date + a.time) < (b.date + b.time) ? 1 : -1; });
+  var h = '<div class="bar">' + chips('mQual', [['all', 'All'], ['ok', 'With a summary'], ['bad', 'No readable transcript']]) + search() + '<span class="mute">' + list.length + ' meetings</span></div>';
+  h += list.map(function (m) {
+    var ts = byMeet[m.tldvId] || [], open = ts.filter(function (t) { return t.status !== 'done'; }).length;
+    var bullets = String(m.summaryBullets || '').split('\n').filter(String).map(function (b) {
+      var mm = b.match(/^(.*?)\s*⟦t=(\d+)⟧\s*$/);
+      return '<li dir="auto">' + (mm ? esc(mm[1]) + ' ' + link(m.tldvUrl + '?t=' + mm[2], '▶') : esc(b)) + '</li>';
+    }).join('');
+    return '<div class="card" data-id="' + esc(m.id) + '"><div class="row"><h3 dir="auto" style="flex:1">' + esc(m.title) + '</h3>' + (QUAL[m.quality] ? '<span class="pill p-open">' + QUAL[m.quality] + '</span>' : '') + '</div>' +
+      '<div class="mute">' + esc(fmtDate(m.date)) + ' ' + esc(m.time) + (m.durationMin ? ' · ' + esc(m.durationMin) + ' min' : '') + (ts.length ? ' · ' + ts.length + ' tasks (' + open + ' open)' : '') + '</div>' +
+      (bullets ? '<ul class="b">' + bullets + '</ul>' : '') +
+      '<div class="row">' + link(m.tldvUrl, 'Full transcript and recording on tl;dv') + (ts.length ? ' <a href="#" data-act="mTasks" data-k="' + esc(m.tldvId) + '">Tasks from this meeting</a>' : '') + '</div>' +
+      (m.participants ? '<details><summary>Participants</summary><div class="mute" dir="auto">' + esc(m.participants) + '</div></details>' : '') +
+      notesBox(m, 'updateMeeting') + '</div>';
+  }).join('') || '<div class="empty">No meetings</div>';
+  $('#main').innerHTML = h;
+}
+
+/* ---------- tasks ---------- */
+function rTasks() {
+  var mt = {}; S.data.meetings.forEach(function (m) { mt[m.tldvId] = m; });
+  var list = S.data.tasks.filter(function (t) {
+    if (F.tMeeting && t.meetingKey !== F.tMeeting) return false;
+    if (!F.tMeeting && F.tRecent && !taskRecent(t)) return false;
+    if (F.tStatus === 'open' && t.status === 'done') return false;
+    if (F.tStatus === 'done' && t.status !== 'done') return false;
+    if (F.tOwner !== 'all' && t.owner !== F.tOwner) return false;
+    return match(t, ['title', 'assignee', 'sourceTitle', 'notes']);
+  });
+  var groups = {}, order = [];
+  list.forEach(function (t) { var k = t.meetingKey || 'manual'; if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(t); });
+  order.sort(function (a, b) { var da = (groups[a][0].sourceMeetingDate || '9999'), db = (groups[b][0].sourceMeetingDate || '9999'); return da < db ? 1 : -1; });
+  var h = '<div class="bar">' + chips('tStatus', [['open', 'Open'], ['done', 'Done'], ['all', 'All']]) + chips('tOwner', [['all', 'Anyone'], ['Dror', 'Dror'], ['Or', 'Or'], ['Both', 'Both of us / others']]) +
+    '</div><div class="bar"><label class="mute"><input type="checkbox" id="tRecent"' + (F.tRecent ? ' checked' : '') + '> Only the last ' + RECENT_DAYS + ' days, or with a due date</label>' + search() +
+    (F.tMeeting ? '<button class="btn" data-act="clrMeeting">All meetings ✕</button>' : '') + '<span class="mute">' + list.length + ' tasks</span></div>';
+  h += '<div class="card"><div class="row"><input type="text" id="newT" dir="auto" placeholder="New task" style="flex:1"><select id="newO"><option value="Dror">Dror</option><option value="Or">Or</option><option value="Both">Both of us</option></select><input type="date" id="newD"><button class="btn pri" data-act="addTask">Add</button></div></div>';
+  h += order.map(function (k) {
+    var g = groups[k], m = mt[k], first = g[0];
+    var head = k === 'manual' ? 'Manual tasks' : esc((m && m.title) || first.sourceTitle || k);
+    return '<div class="card"><div class="row"><h3 dir="auto" style="flex:1">' + head + '</h3><span class="mute">' + esc(fmtDate(first.sourceMeetingDate)) + '</span>' + (k !== 'manual' ? link('https://tldv.io/app/meetings/' + k, 'tl;dv') : '') + '</div>' +
+      g.map(taskRow).join('') + '</div>';
+  }).join('') || '<div class="empty">No tasks match this filter</div>';
+  $('#main').innerHTML = h;
+}
+function taskRow(t) {
+  return '<div class="task' + (t.status === 'done' ? ' done' : '') + '" data-id="' + esc(t.id) + '"><input type="checkbox" data-act="tDone"' + (t.status === 'done' ? ' checked' : '') + '>' +
+    '<div class="t" dir="auto">' + esc(t.title) + (t.assignee ? ' <span class="pill">' + esc(t.assignee) + '</span>' : '') + (t.sourceUrl ? ' ' + link(t.sourceUrl, '▶') : '') + '</div>' +
+    '<select data-act="tOwner">' + ['Dror', 'Or', 'Both'].map(function (o) { return '<option value="' + o + '"' + (t.owner === o ? ' selected' : '') + '>' + PEOPLE[o] + '</option>'; }).join('') + '</select>' +
+    '<input type="date" data-act="tDue" value="' + esc(t.dueDate) + '" title="Due date"></div>';
+}
+
+/* ---------- outreach ---------- */
+function rOut() {
+  var list = S.data.outreach.filter(function (o) {
+    if (F.oShow === 'active' && (o.status === 'done' || o.status === 'skip')) return false;
+    return match(o, ['name', 'org', 'why', 'recommendedBy', 'nextStep', 'notes']);
+  }).sort(function (a, b) { return (+a.rank || 999) - (+b.rank || 999); });
+  var h = '<div class="bar">' + chips('oShow', [['active', 'Active'], ['all', 'All']]) + search() + '<span class="mute">' + list.length + ' people and companies, by importance</span></div>';
+  h += list.map(function (o, i) {
+    return '<div class="card" data-id="' + esc(o.id) + '"><div class="row" style="align-items:flex-start"><div class="rank">' + esc(o.rank || i + 1) + '</div><div style="flex:1">' +
+      '<div class="row"><h3 dir="auto" style="flex:1">' + esc(o.name) + (o.org ? ' <span class="mute" dir="auto">· ' + esc(o.org) + '</span>' : '') + '</h3>' +
+      '<span class="pill p-' + esc(o.priority) + '">Priority: ' + esc(PRIO[o.priority] || o.priority) + '</span>' +
+      '<span class="pill ' + (o.basis === 'inferred' ? 'p-inf">Our inference' : 'p-exp">Stated explicitly') + '</span></div>' +
+      '<div class="snip" dir="auto"><span class="lbl">Why: </span>' + esc(o.why) + '</div>' +
+      '<div class="snip" dir="auto"><span class="lbl">Who recommended or introduced us: </span>' + esc(o.recommendedBy) + '</div>' +
+      (o.nextStep ? '<div class="snip" dir="auto"><span class="lbl">Next step: </span>' + esc(o.nextStep) + '</div>' : '') +
+      '<div class="row mute">' + (o.email ? '<span dir="ltr">' + esc(o.email) + '</span> · ' : '') + 'Source: ' + link(o.sourceUrl, (o.sourceType === 'meeting' ? 'Meeting: ' : 'Email: ') + (o.sourceTitle || 'Open')) + ' ' + esc(fmtDate(o.sourceDate)) + ' · Owner: ' + esc(PEOPLE[o.owner] || o.owner) + '</div>' +
+      '<div class="row" style="margin-top:6px"><select data-act="oStatus">' + Object.keys(O_STATUS).map(function (k) { return '<option value="' + k + '"' + (o.status === k ? ' selected' : '') + '>' + O_STATUS[k] + '</option>'; }).join('') + '</select>' +
+      '<button class="btn" data-act="oUp" title="Move up in rank">▲</button><button class="btn" data-act="oDown" title="Move down in rank">▼</button></div>' +
+      notesBox(o, 'updateOutreach') + '</div></div></div>';
+  }).join('') || '<div class="empty">No records</div>';
+  $('#main').innerHTML = h;
+}
+
+/* ---------- actions ---------- */
+function find(arr, id) { for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i]; return null; }
+function save(action, coll, id, patch) {
+  var rec = find(S.data[coll], id), old = Object.assign({}, rec);
+  Object.assign(rec, patch); render();
+  return call(action, Object.assign({ id: id }, patch)).then(function (r) { Object.assign(rec, r); toast('Saved'); })
+    .catch(function (e) { Object.assign(rec, old); render(); toast('Not saved: ' + e.message); });
+}
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-tab],[data-f],[data-act]'); if (!el) return;
+  if (el.dataset.tab) { S.tab = el.dataset.tab; F.q = ''; render(); window.scrollTo(0, 0); return; }
+  if (el.dataset.f) { F[el.dataset.f] = el.dataset.v; render(); return; }
+  var act = el.dataset.act, card = el.closest('[data-id]'), id = card && card.dataset.id;
+  if (act === 'thDone') save('updateThread', 'threads', id, { statusOverride: 'done', followUpOverride: 'no' });
+  else if (act === 'thOpen') save('updateThread', 'threads', id, { statusOverride: 'open', followUpOverride: 'yes' });
+  else if (act === 'thFlag') { var t = find(S.data.threads, id); save('updateThread', 'threads', id, { followUpOverride: thFollow(t) ? 'no' : 'yes' }); }
+  else if (act === 'mTasks') { e.preventDefault(); F.tMeeting = el.dataset.k; F.tStatus = 'all'; S.tab = 'tasks'; render(); window.scrollTo(0, 0); }
+  else if (act === 'clrMeeting') { F.tMeeting = ''; render(); }
+  else if (act === 'addTask') {
+    var title = $('#newT').value.trim(); if (!title) return;
+    call('addTask', { title: title, owner: $('#newO').value, dueDate: $('#newD').value, createdBy: 'manual' }).then(function (r) { S.data.tasks.push(r.rec); toast('Added'); render(); }).catch(function (x) { toast('Error: ' + x.message); });
+  }
+  else if (act === 'oUp' || act === 'oDown') {
+    var list = S.data.outreach.slice().sort(function (a, b) { return (+a.rank || 999) - (+b.rank || 999); });
+    var i = list.findIndex(function (o) { return o.id === id; }), j = act === 'oUp' ? i - 1 : i + 1;
+    if (j < 0 || j >= list.length) return;
+    var a = list[i], b = list[j], ra = a.rank || String(i + 1), rb = b.rank || String(j + 1);
+    save('updateOutreach', 'outreach', a.id, { rank: rb }); save('updateOutreach', 'outreach', b.id, { rank: ra });
+  }
+});
+document.addEventListener('change', function (e) {
+  var el = e.target, act = el.dataset.act, card = el.closest('[data-id]'), id = card && card.dataset.id;
+  if (el.id === 'tRecent') { F.tRecent = el.checked; render(); return; }
+  if (act === 'tDone') save('updateTask', 'tasks', id, { status: el.checked ? 'done' : 'open' });
+  else if (act === 'tOwner') save('updateTask', 'tasks', id, { owner: el.value });
+  else if (act === 'tDue') save('updateTask', 'tasks', id, { dueDate: el.value });
+  else if (act === 'oStatus') save('updateOutreach', 'outreach', id, { status: el.value });
+  else if (act === 'thOwes' && el.value) save('updateThread', 'threads', id, { owesOverride: el.value });
+  else if (el.dataset.notes) {
+    var coll = { updateThread: 'threads', updateMeeting: 'meetings', updateOutreach: 'outreach' }[el.dataset.notes];
+    save(el.dataset.notes, coll, id, { notes: el.value });
+  }
+});
+document.addEventListener('input', function (e) { if (e.target.id === 'q') { F.q = e.target.value; clearTimeout(S.qt); S.qt = setTimeout(function () { var pos = e.target.selectionStart; render(); var q = $('#q'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } }, 250); } });
+$('#reload').onclick = load;
+setInterval(function () { if (document.visibilityState === 'visible' && !document.activeElement.matches('textarea,input')) load(); }, 5 * 60000);
+if (!(window.google && google.script) && location.protocol === 'https:') fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store', credentials: 'omit' }).then(function (r) { return r.text(); }).then(function (t) { var m = t.match(/var BUILD = '([^']+)'/); if (m && m[1] !== BUILD) $('#updBar').hidden = false; }).catch(function () {});
+load();
+})();
+</script>
+</body>
+</html>
